@@ -80,7 +80,6 @@ private fun Header() {
 
 @Composable
 fun Takt(actions: Actions, phone: Boolean = false, initialPage: Int = 0) {
-    at.quickme.overdub.app.OverdubApp.UpdateEffect()
     val type = FontFamily(Font(Res.font.manrope_medium, FontWeight.Medium), Font(Res.font.manrope_bold, FontWeight.ExtraBold))
     val b by actions.book.collectAsState()
     var page by rememberSaveable { mutableStateOf(initialPage) }
@@ -105,6 +104,9 @@ fun Takt(actions: Actions, phone: Boolean = false, initialPage: Int = 0) {
                                 }
                             }
                             Spacer(Modifier.weight(1f))
+                            if (actions is WebActions && actions.pairing().isBlank()) {
+                                TextButton(onClick = { page = 3 }) { Label("Gerät koppeln", 14, bold = true) }
+                            }
                             Label(b.sync, 12, dim)
                         }
                     }
@@ -114,6 +116,13 @@ fun Takt(actions: Actions, phone: Boolean = false, initialPage: Int = 0) {
                                 Header()
                                 Spacer(Modifier.weight(1f))
                                 Label(b.time.dateLabel, 13, dim)
+                            }
+                        }
+                        if (!wide && actions is WebActions) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Label(b.sync, 12, dim, modifier = Modifier.weight(1f))
+                                if (actions.pairing().isBlank()) TextButton(onClick = { page = 3 }) { Label("Koppeln", 14, bold = true) }
                             }
                         }
                         pages.SaveableStateProvider(page) {
@@ -429,6 +438,10 @@ private fun Settings(b: Book, a: Actions, phone: Boolean) {
     var more by remember(b.compass) { mutableStateOf(b.compass.more) }
     var yoga by remember(b.compass) { mutableStateOf(b.compass.yoga) }
     var stop by remember(b.compass) { mutableStateOf(b.compass.stop) }
+    if (a is WebActions) {
+        Pairing(b, a)
+        HorizontalDivider()
+    }
     Label("Dein Kompass", 29, bold = true)
     Field("Was ist mir wichtig?", values, 3, 500) { values = it }
     Field("Mein Ziel", goal, 2) { goal = it }
@@ -460,16 +473,34 @@ private fun Settings(b: Book, a: Actions, phone: Boolean) {
         if (b.sensors.isNotBlank()) Label(b.sensors, 14)
         Pill("Zugriff einrichten", soft) { a.permissions() }
     }
-    if (!phone) Pill("Mitteilungen erlauben", soft) { a.permissions() }
+    if (a is WebActions) {
+        when (b.sensors) {
+            "granted" -> Label("Fokus-Mitteilungen sind für den offenen Tab aktiviert.", 14, dim)
+            "denied" -> Label("Dein Browser blockiert Mitteilungen für diese Seite.", 14, dim)
+            "default" -> Pill("Fokus-Mitteilungen erlauben", soft) { a.permissions() }
+        }
+    } else {
+        if (!phone) Pill("Mitteilungen erlauben", soft) { a.permissions() }
+        Pairing(b, a)
+    }
+}
+
+@Composable
+private fun Pairing(b: Book, a: Actions) {
     Label("Geräte verbinden", 21, bold = true)
     Label(b.sync, bold = true)
     var code by remember { mutableStateOf("") }
     var show by remember { mutableStateOf(false) }
     LaunchedEffect(show) { if (show) { kotlinx.coroutines.delay(60_000); show = false } }
     if (a.pairing().isBlank() || b.sync.contains("ungültig")) {
-        Label("Trage den privaten Code deines Macs ein. Aufgaben und Rückblicke werden vor dem Senden verschlüsselt.", 14, dim)
+        if (a is WebActions) {
+            Label("Öffne am Mac oder Handy den Kompass und wähle „Code anzeigen“. Der Code gilt hier für diesen Tab. Deine lokalen Einträge bleiben getrennt.", 14, dim)
+        } else Label("Trage den privaten Code deines Macs ein. Aufgaben und Rückblicke werden vor dem Senden verschlüsselt.", 14, dim)
         Field("Kopplungscode", code, secret = true) { code = it }
         if (code.isNotBlank()) Pill("Verbinden") { a.connect(code); code = "" }
+    } else if (a is WebActions) {
+        Label("Dein persönlicher Plan ist in diesem Tab geöffnet. Änderungen werden vor dem Senden verschlüsselt.", 14, dim)
+        Pill("Verbindung trennen", soft) { a.disconnect() }
     } else {
         Label("Wer den Code hat, kann deine Einträge lesen und ändern. Nur auf deinen Geräten verwenden.", 14, dim)
         Pill(if (show) "Ausblenden" else "Code anzeigen", soft) { show = !show }

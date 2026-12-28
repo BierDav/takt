@@ -6,33 +6,10 @@ import java.nio.file.StandardCopyOption.*
 import java.time.*
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.serialization.Serializable
-
-@Serializable
-internal data class Entry(
-    val key: String, val id: String = UUID.randomUUID().toString(), val stamp: Long = System.currentTimeMillis(),
-    val task: Todo? = null, val focus: Focus? = null, val day: DayInfo? = null, val compass: Compass? = null,
-    val review: Review? = null, val until: Long = 0, val habit: String = "", val expires: String = "", val begins: String = "",
-)
-
-@Serializable
-internal data class Journal(
-    val records: Map<String, Entry> = emptyMap(),
-    val pending: Set<String> = emptySet(),
-    val cursor: Long = 0,
-) {
-    fun apply(entry: Entry, local: Boolean): Journal {
-        val previous = records[entry.key]
-        if (previous != null && !local && compareValuesBy(previous, entry, Entry::stamp, Entry::id) >= 0) return this
-        return copy(records = records + (entry.key to entry),
-            pending = if (local) pending + entry.key else pending - entry.key)
-    }
-}
 
 fun now(date: ZonedDateTime = ZonedDateTime.now()): Moment {
     val day = date.toLocalDate()
@@ -50,8 +27,8 @@ private fun File.replace(text: String) {
 /** One store per process. Persist on every mutation before reporting success to an assistant or widget. */
 class Store(
     private val dir: File, private val requestAccess: () -> Unit = {},
-    private val clock: () -> Moment = { now() },
-) : Actions {
+    clock: () -> Moment = { now() },
+) : PlannerActions(clock, { day, count -> LocalDate.parse(day).plusDays(count.toLong()).toString() }) {
     private val journalFile = dir.resolve("journal.json")
     private val codeFile = dir.resolve("pairing")
     private var db = if (journalFile.exists()) json.decodeFromString<Journal>(journalFile.readText()) else Journal()
@@ -67,17 +44,7 @@ class Store(
     var changed: (Book) -> Unit = {}
     init { if (dir.mkdirs()) { dir.setReadable(false, false); dir.setReadable(true, true); dir.setExecutable(false, false); dir.setExecutable(true, true) } }
 
-    private fun snapshot(): Book {
-        val items = db.records.values
-        val time = clock()
-        return Book(time, db.records["compass"]?.compass ?: Compass(),
-            items.mapNotNull { it.task }.sortedBy { it.id }, items.mapNotNull { it.review }.sortedByDescending { it.week },
-            items.mapNotNull { it.day },
-            db.records["focus"]?.focus?.takeIf { f -> f.until + 30 * 60000L > time.now && items.none { it.task?.id == f.todo.id && (it.task.done != "" || it.task.parked) } },
-            db.records["rest"]?.until ?: 0, time.now in dismissedUntil until strainUntil,
-            sleep?.takeIf { it.first == time.today }?.second, status, sensors,
-            db.records["habit"]?.habit.orEmpty(), db.records["habit"]?.expires.orEmpty(), db.records["habit"]?.begins.orEmpty())
-    }
+    private fun snapshot() = db.snapshot(clock(), status, sensors, sleep, strainUntil, dismissedUntil)
 
     @Synchronized fun tick() {
         state.value = snapshot()
@@ -89,13 +56,8 @@ class Store(
         db = next
     }
 
-    @Synchronized private fun write(vararg changes: Entry) {
-        var next = db
-        for (change in changes) {
-            val stamp = maxOf(change.stamp, (next.records[change.key]?.stamp ?: 0L) + 1)
-            next = next.apply(change.copy(stamp = stamp), local = true)
-        }
-        persist(next)
+    @Synchronized internal override fun write(vararg changes: Entry) {
+        persist(db.edit(changes))
         tick()
         refresh()
     }
@@ -123,10 +85,7 @@ class Store(
                 do {
                     val page = sync.pull(synchronized(this@Store) { db.cursor })
                     synchronized(this@Store) {
-                        var next = db
-                        for ((seq, entry) in page) next = next.apply(entry, local = false).copy(cursor = seq)
-                        val ack = outbound.filter { next.records[it.key]?.id == it.id }.map { it.key }.toSet()
-                        next = next.copy(pending = next.pending - ack)
+                        val next = db.merge(page, outbound)
                         if (next != db) persist(next)
                         status = "Synchronisiert"
                         tick()
@@ -141,26 +100,6 @@ class Store(
         }
     }
 
-    override fun add(title: String, finish: String, kind: Kind, minutes: Int, tomorrow: Boolean) {
-        require(title.isNotBlank() && title.length <= 160 && finish.length <= 300 && minutes in 1..90)
-        save(Todo("${clock().now}-${UUID.randomUUID()}", title.trim(), finish.trim(), kind, minutes,
-            if (tomorrow) clock().tomorrow else clock().today))
-    }
-    private fun task(t: Todo) = Entry("task-" + t.id, task = t)
-    private fun clearing(todo: Todo): Array<Entry> =
-        if (book.value.focus?.todo?.id == todo.id) arrayOf(Entry("focus")) else emptyArray()
-    override fun save(todo: Todo) = write(task(todo), *clearing(todo))
-    override fun complete(todo: Todo) = save(todo.copy(done = clock().today))
-    override fun defer(todo: Todo) = save(todo.copy(earliest = clock().tomorrow, parked = todo.routine))
-    override fun start(slot: Slot) {
-        val at = clock().now
-        write(Entry("focus", focus = Focus(slot.todo, at, at + slot.duration * 60000L)), Entry("rest"))
-    }
-    override fun stop() = write(Entry("focus"))
-    override fun pause(minutes: Int) = write(Entry("rest", until = clock().now + minutes * 60000L), Entry("focus"))
-    override fun save(compass: Compass) = write(Entry("compass", compass = compass))
-    override fun review(review: Review) = write(Entry("review-" + review.week, review = review))
-    override fun habit(title: String) = write(Entry("habit", habit = title, begins = clock().today, expires = LocalDate.parse(clock().today).plusDays(14).toString()))
     override fun permissions() = requestAccess()
     @Synchronized override fun stress(value: Boolean) {
         dismissedUntil = clock().now + 90 * 60000L

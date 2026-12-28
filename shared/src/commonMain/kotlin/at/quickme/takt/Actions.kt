@@ -19,3 +19,7 @@ interface Actions {
     fun permissions()
     fun stress(value: Boolean)
 }
+
+interface WebActions : Actions {
+    fun disconnect()
+}

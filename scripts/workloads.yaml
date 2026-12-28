@@ -26,6 +26,12 @@ spec:
           emptyDir: {sizeLimit: 64Mi}
         - name: bundle
           configMap: {name: takt-bundle}
+        - name: web-assets
+          projected:
+            sources:
+WEB_SOURCES
+        - name: site
+          emptyDir: {sizeLimit: 48Mi}
         - name: tmp
           emptyDir: {sizeLimit: 16Mi}
       initContainers:
@@ -34,6 +40,13 @@ spec:
           command: ["/bin/sh", "-ec"]
           args:
             - |
+              cat /web-assets/part-*.bin > /site/site.tar.tmp
+              echo "WEB_SHA  /site/site.tar.tmp" | sha256sum -c -
+              tar -xf /site/site.tar.tmp -C /site
+              rm /site/site.tar.tmp
+              for file in /site/*.gz; do
+                gzip -dc "$file" > "${file%.gz}"
+              done
               while read -r sha path; do
                 file="/lib-takt/${path##*/}"
                 wget -q -T 25 -O "$file" "https://repo.maven.apache.org/maven2/$path"
@@ -41,6 +54,8 @@ spec:
               done < /bundle/maven.lock
           volumeMounts:
             - {name: lib, mountPath: /lib-takt}
+            - {name: web-assets, mountPath: /web-assets, readOnly: true}
+            - {name: site, mountPath: /site}
             - {name: bundle, mountPath: /bundle, readOnly: true}
           securityContext:
             allowPrivilegeEscalation: false
@@ -56,10 +71,12 @@ spec:
           envFrom:
             - secretRef: {name: takt-runtime}
           env:
+            - {name: TAKT_WEB_ROOT, value: /site}
             - name: JDBC_URL
               value: jdbc:postgresql://shared-postgres-rw.databases.svc.cluster.local:5432/takt?sslmode=require&connectTimeout=5&socketTimeout=15&ApplicationName=takt
           volumeMounts:
             - {name: lib, mountPath: /lib-takt, readOnly: true}
+            - {name: site, mountPath: /site, readOnly: true}
             - {name: bundle, mountPath: /bundle, readOnly: true}
             - {name: tmp, mountPath: /tmp}
           readinessProbe:

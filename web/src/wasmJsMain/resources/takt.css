@@ -1,0 +1,11 @@
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #f8f7fc; color: #231f31; }
+#startup {
+  position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: .75rem; background: #f8f7fc; text-align: center;
+  font: 500 1rem system-ui, sans-serif; color: #615b71;
+}
+#startup img { border-radius: 22%; }
+#startup strong { color: #231f31; font-size: 2rem; letter-spacing: -.05em; }
+#startup small { position: absolute; bottom: 8%; max-width: 32ch; animation: hint 0s 18s backwards; }
+@keyframes hint { from { visibility: hidden; } }
+noscript { position: fixed; inset: 0; background: #f8f7fc; padding: 2rem; font: 1rem system-ui; }

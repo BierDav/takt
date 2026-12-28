@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-./gradlew :server:installDist --quiet
+if [[ ${1:-} == --web ]]; then
+    ./gradlew :server:installDist :web:wasmJsBrowserDistribution --quiet
+else
+    ./gradlew :server:installDist --quiet
+fi
 work=$(mktemp -d)
 export PATH="$(dirname "$(realpath "$(command -v initdb)")"):$PATH"
 cleanup() {
@@ -10,6 +14,13 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
+if [[ ${1:-} == --web ]]; then
+    export TAKT_WEB_ROOT="$work/site"
+    cp -R web/build/dist/wasmJs/productionExecutable "$TAKT_WEB_ROOT"
+    for file in "$TAKT_WEB_ROOT"/*.wasm "$TAKT_WEB_ROOT"/*.js; do
+        gzip -nc "$file" > "$file.gz"
+    done
+fi
 export PGPASSWORD=$(openssl rand -hex 32)
 printf '%s\n' "$PGPASSWORD" > "$work/dbpass"
 initdb -U takt --auth-host=scram-sha-256 --auth-local=trust --pwfile="$work/dbpass" -D "$work/db" >/dev/null
@@ -30,6 +41,9 @@ test "$(curl -s -o /dev/null -w '%{http_code}' -X PUT -d "$packet" "$endpoint/$i
 test -z "$(curl -fsS -H "$auth" "$endpoint")"
 # First exercise the real client on an empty database.
 ./gradlew :shared:desktopTest --rerun --quiet
+if [[ ${1:-} == --web ]]; then
+    "${NODE:-node}" scripts/test-web.cjs
+fi
 psql -h 127.0.0.1 -p 56478 -U takt -d postgres -c 'TRUNCATE changes RESTART IDENTITY' >/dev/null
 for attempt in 1 2; do
   curl -fsS -H "$auth" -X PUT -d "$packet" "$endpoint/$id"
