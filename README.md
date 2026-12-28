@@ -1,6 +1,7 @@
 # Takt
 
-A German-language personal planner for Android 14+ and Apple Silicon Macs (macOS 14+).
+A German-language personal planner for [the web](https://takt.quickme.at/),
+Android 14+ and Apple Silicon Macs (macOS 14+).
 The shared UI is Compose Multiplatform. Android provides AppFunctions, Health
 Connect, calendar availability and a home widget. macOS ships a WidgetKit
 extension and a notification helper. Android notifications may mirror to Wear OS.
@@ -30,11 +31,25 @@ Prism can discover getDay, addTask and completeTask with Android AppFunctions
 where supported and permitted. These functions cannot read the diary or
 sensor history. Linking Prism and granting phone permissions are user actions.
 
+## Browser
+
+Open [takt.quickme.at](https://takt.quickme.at/) in a browser with WebAssembly GC.
+The first plan is local to this browser. Anyone using the same browser profile
+can read it. Local entries stay separate from the synced plan.
+
+On a trusted device, choose **Gerät koppeln** and enter the code from
+**Kompass → Code anzeigen** on your Mac or phone. The tab keeps the code
+in session storage across reloads. **Kompass → Verbindung trennen** clears
+it and returns to the local plan. Use this before leaving a shared device.
+Queued changes to the paired plan are stored encrypted and retried on
+reconnection. Focus notifications require an open tab and browser permission.
+Health Connect and calendar access run on Android.
+
 ## Data
 
 Single owner. Local files live in the app sandbox or the private Takt
 Application Support directory. They are readable by that account. The same
-random pairing code on both devices protects synchronized changes using
+random pairing code across devices protects synchronized changes using
 AES-GCM. Ktor receives a separate authentication value, a random change ID
 and ciphertext. Keep a safe copy of the pairing code. Server backups alone
 cannot restore the journal. Calendar titles and raw health readings stay
@@ -48,10 +63,12 @@ Use JDK 21, the Android SDK 37.1 and Xcode on macOS. Run the following in
 this checkout.
 
 - `./gradlew :android:assembleDebug :android:lintRelease :shared:desktopTest`
-- `scripts/test-service` runs the full suite including two clients with a disposable local PostgreSQL cluster.
+- `scripts/test-service` tests two clients with a disposable local PostgreSQL cluster.
+- `scripts/test-service --web` also builds Kotlin/Wasm and runs the browser tests. Provide Node with `playwright-core` on its module path and a compatible Chromium via `CHROME`.
+- For local web hosting, set `TAKT_WEB_ROOT` to the absolute path of `web/build/dist/wasmJs/productionExecutable` when starting Ktor. Web Crypto needs HTTPS or localhost.
 - `scripts/mac` packages the app, WidgetKit extension and helper. Set FLEET_SIGNER to the fleet Developer ID signer for a shared app group.
 - `./gradlew :android:assembleRelease` signs when the owner's release keystore and pass file are available outside the repository.
-- `./gradlew :server:bundle` then `python3 scripts/platform.py ../selfhosted-platform` updates the deployment inputs for the existing GitOps application. Review and deploy from that checkout.
+- `./gradlew :server:bundle :web:wasmJsBrowserDistribution` then `python3 scripts/platform.py ../selfhosted-platform` updates the deployment inputs for the existing GitOps application. Review and deploy from that checkout.
 - Overdub 0.1.0-beta.5 is pinned. Keep both manifests for release 0.1.0.
   Only signed updates belong in server/src/main/resources/updates. The installed
   clients check the updates directory at startup. Feedback cannot publish code.

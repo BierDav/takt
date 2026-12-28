@@ -68,7 +68,7 @@ fun main() {
         Window(onCloseRequest = { if (isTraySupported) visible = false else exitApplication() },
             visible = visible, title = "Takt", icon = icon, state = rememberWindowState(width = 990.dp, height = 800.dp)) {
             window.minimumSize = Dimension(380, 510)
-            Takt(store)
+            NativeTakt(store)
         }
     }
 }
