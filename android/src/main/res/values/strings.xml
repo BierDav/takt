@@ -1,0 +1,9 @@
+<resources>
+    <bool name="functions">false</bool>
+    <string name="description">Takt · Tagesplanung, Fokus und Aufgaben</string>
+    <color name="ink">#231F31</color>
+    <string name="app_name">Takt</string>
+    <string name="privacy">Takt liest abgeschlossene Schlafphasen und prüft bei erhöhtem Puls auch Schritte, Ruhepuls und Sport. Das ist keine Diagnose. Einzelmessungen bleiben auf diesem Gerät. Nur freie bzw. belegte Zeitfenster und die Entscheidung für kürzere Etappen werden zusammen mit deinen Aufgaben und Rückblicken verschlüsselt an takt.quickme.at gesendet, sobald du Geräte koppelst. Den Zugriff kannst du in Health Connect widerrufen.</string>
+    <string name="next_step">Dein nächster Schritt</string>
+    <string name="open_day">Zur Tagesansicht</string>
+</resources>

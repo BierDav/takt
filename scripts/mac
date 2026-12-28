@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+./gradlew :shared:createDistributable --console=plain
+app=shared/build/compose/binaries/main/app/Takt.app
+widget="$app/Contents/PlugIns/TaktWidget.appex"
+mkdir -p "$widget/Contents/MacOS"
+cp mac/Widget.plist "$widget/Contents/Info.plist"
+swiftc -parse-as-library -target arm64-apple-macos14.0 -O -application-extension mac/Widget.swift -o "$widget/Contents/MacOS/TaktWidget"
+swiftc -parse-as-library -target arm64-apple-macos14.0 -O mac/Bridge.swift -o "$app/Contents/MacOS/TaktBridge"
+scripts/sign-mac "$app"

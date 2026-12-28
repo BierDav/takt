@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+./gradlew :server:installDist --quiet
+work=$(mktemp -d)
+export PATH="$(dirname "$(realpath "$(command -v initdb)")"):$PATH"
+cleanup() {
+  if [[ -n ${pid:-} ]]; then kill "$pid" || true; wait "$pid" || true; fi
+  pg_ctl -D "$work/db" -m fast -w stop >/dev/null || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
+export PGPASSWORD=$(openssl rand -hex 32)
+printf '%s\n' "$PGPASSWORD" > "$work/dbpass"
+initdb -U takt --auth-host=scram-sha-256 --auth-local=trust --pwfile="$work/dbpass" -D "$work/db" >/dev/null
+pg_ctl -D "$work/db" -l "$work/db.log" -o "-h 127.0.0.1 -k $work -p 56478" -w start >/dev/null
+export JDBC_URL=jdbc:postgresql://127.0.0.1:56478/postgres PORT=58405
+export TAKT_INTEGRATION_KEY=$(openssl rand -hex 32)
+export TAKT_TOKEN=$(python3 -c 'import hashlib,os; print(hashlib.sha256(bytes.fromhex(os.environ["TAKT_INTEGRATION_KEY"])).hexdigest())')
+server/build/install/server/bin/server > "$work/app.log" 2>&1 &
+pid=$!
+url=http://127.0.0.1:$PORT
+curl -sSf --retry-connrefused --retry 5 --retry-delay 1 "$url/health" 2>"$work/health.log" | grep -q '^ok$' || { cat "$work/app.log"; exit 1; }
+endpoint="$url/v1/changes"
+id=$(uuidgen)
+auth="Authorization: Bearer $TAKT_TOKEN"
+packet=$(openssl rand -hex 44)
+test "$(curl -s -o /dev/null -w '%{http_code}' "$endpoint")" = 401
+test "$(curl -s -o /dev/null -w '%{http_code}' -X PUT -d "$packet" "$endpoint/$id")" = 401
+test -z "$(curl -fsS -H "$auth" "$endpoint")"
+# First exercise the real client on an empty database.
+./gradlew :shared:desktopTest --rerun --quiet
+psql -h 127.0.0.1 -p 56478 -U takt -d postgres -c 'TRUNCATE changes RESTART IDENTITY' >/dev/null
+for attempt in 1 2; do
+  curl -fsS -H "$auth" -X PUT -d "$packet" "$endpoint/$id"
+done
+test "$(curl -fsS -H "$auth" "$endpoint" | cut -d' ' -f3)" = "$packet"
+test -z "$(curl -fsS -H "$auth" "$endpoint?after=1")"
+test "$(curl -s -o /dev/null -w '%{http_code}' -H "$auth" -X PUT -d 'bad' "$endpoint/$(uuidgen)")" = 400
+echo 'PostgreSQL and Ktor integration OK'

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 144 144">
+  <title>Takt</title>
+  <desc>A tangerine T with a swinging crossbar and a lilac foot, split by a diagonal beat.</desc>
+  <rect width="144" height="144" fill="#231F31"/>
+  <g id="mark">
+    <path fill="#FF714D" d="M24 75 C24 49 39 38 59 38 C79 38 99 46 120 29
+      C120 54 105 65 88 64 L85 73 L53 89 L62 62 C47 61 36 65 24 75 Z"/>
+    <path fill="#BFAAFF" d="M50 98 L82 82 L79 91 C72 112 59 120 36 120
+      C42 116 46 110 50 98 Z"/>
+  </g>
+</svg>
