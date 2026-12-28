@@ -9,9 +9,6 @@ import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
-import kotlinx.serialization.json.Json
-
-internal val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
 internal class Sync(code: String, private val base: String = "https://takt.quickme.at/v1/changes") {
     private val key = code.chunked(2).map { it.toInt(16).toByte() }.toByteArray().also { require(it.size == 32) }

@@ -6,4 +6,4 @@ dependencyResolutionManagement {
 }
 apply(from = "gradle/overdub.settings.gradle.kts")
 rootProject.name = "takt"
-include(":shared", ":android", ":server")
+include(":web", ":shared", ":android", ":server")

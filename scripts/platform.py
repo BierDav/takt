@@ -1,10 +1,13 @@
-"""Write Takt's GitOps bundle to the platform checkout after :server:bundle."""
+"""Write Takt's GitOps bundle to the platform checkout after :server:bundle and :web:wasmJsBrowserDistribution."""
 import base64
+import gzip
 import hashlib
+import io
 from pathlib import Path
 import runpy
 import secrets
 import sys
+import tarfile
 import textwrap
 
 base = Path(sys.argv[1]).resolve()
@@ -42,4 +45,51 @@ binaryData:
 data:
   maven.lock: |
 {textwrap.indent(lock, '    ')}""")
-(out / "workloads.yaml").write_text(Path("scripts/workloads.yaml").read_text().replace("BUNDLE_SHA",digest))
+
+# Keep bulky binary assets out of the server ConfigMap. Project a reproducible
+# archive in chunks below the Kubernetes object limit. Kustomize hashes each
+# chunk, so an old pod cannot mix in a new bundle when the site is upgraded.
+web = Path("web/build/dist/wasmJs/productionExecutable")
+assert (web / "index.html").is_file() and (web / "takt.js").is_file()
+assert list(web.glob("*.wasm"))
+archive = io.BytesIO()
+with tarfile.open(fileobj=archive, mode="w") as tar:
+    # Put the stable Skiko runtime first so app changes leave its chunks alone.
+    files = sorted((p for p in web.rglob("*") if p.is_file() and p.suffix != ".map"),
+                   key=lambda p: (-p.stat().st_size, p.as_posix()))
+    for path in files:
+        name = path.relative_to(web).as_posix()
+        data = path.read_bytes()
+        if path.suffix in {".wasm", ".js"}:
+            name += ".gz"
+            data = gzip.compress(data, compresslevel=9, mtime=0)
+        info = tarfile.TarInfo(name)
+        info.size = len(data)
+        tar.addfile(info, io.BytesIO(data))
+
+parts = out / "web"
+parts.mkdir(exist_ok=True)
+bundle = archive.getvalue()
+size = 768 * 1024
+names = set()
+sources = []
+generators = []
+for number, start in enumerate(range(0, len(bundle), size)):
+    filename = f"part-{number:03d}.bin"
+    name = f"takt-web-{number:03d}"
+    names.add(filename)
+    (parts / filename).write_bytes(bundle[start:start+size])
+    sources.append(f"              - configMap: {{name: {name}}}")
+    generators.append(f"  - name: {name}\n    files: [web/{filename}]")
+for old in parts.glob("part-*.bin"):
+    if old.name not in names:
+        old.unlink()
+(out / "kustomization.yaml").write_text("""apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [bundle.yaml, workloads.yaml]
+configMapGenerator:
+""" + "\n".join(generators) + "\n")
+template = Path("scripts/workloads.yaml").read_text()
+(out / "workloads.yaml").write_text(template.replace("BUNDLE_SHA", digest)
+                                   .replace("WEB_SHA", hashlib.sha256(bundle).hexdigest())
+                                   .replace("WEB_SOURCES", "\n".join(sources)))

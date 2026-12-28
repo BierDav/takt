@@ -6,6 +6,9 @@ import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.cio.*
 import io.ktor.server.http.content.staticResources
+import io.ktor.server.http.content.staticFiles
+import io.ktor.server.http.content.CompressedFileType
+import java.io.File
 import io.ktor.server.engine.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
@@ -41,6 +44,25 @@ fun main() {
     }
     embeddedServer(CIO, host = "0.0.0.0", port = System.getenv("PORT")?.toInt() ?: 8080) {
         routing {
+            System.getenv("TAKT_WEB_ROOT")?.let { dir ->
+                val root = File(dir)
+                check(root.resolve("index.html").isFile) { "Web distribution missing" }
+                staticFiles("/", root) {
+                    enableAutoHeadResponse()
+                    preCompressed(CompressedFileType.GZIP)
+                    contentType { if (it.extension == "wasm") ContentType("application", "wasm") else null }
+                    modify { file, call ->
+                        val cache = if (file.extension == "wasm") "public, max-age=31536000, immutable" else "no-cache"
+                        call.response.header(HttpHeaders.CacheControl, cache)
+                        call.response.header(HttpHeaders.Vary, "Accept-Encoding")
+                        call.response.header("X-Content-Type-Options", "nosniff")
+                        call.response.header("Referrer-Policy", "no-referrer")
+                        call.response.header("Content-Security-Policy",
+                            "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
+                            "font-src 'self' data:; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+                    }
+                }
+            }
             // The distributable may include signed Overdub files. No directory listing or write endpoint.
             staticResources("/updates", "updates", index = null)
             get("/health") {
@@ -97,6 +119,7 @@ private const val alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWX
 private fun Route.interceptAuth(token: String) {
     val guard = createRouteScopedPlugin("Owner") {
         onCall { call ->
+            call.response.header(HttpHeaders.CacheControl, "no-store")
             val provided = call.request.headers[HttpHeaders.Authorization].orEmpty()
             if (!MessageDigest.isEqual(provided.toByteArray(), "Bearer $token".toByteArray())) {
                 call.respond(HttpStatusCode.Unauthorized)
