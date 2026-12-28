@@ -1,0 +1,3 @@
+# Overdub release manifests are generated build inputs. Preserve the final empty columns.
+shared/overdub/**/*.manifest binary linguist-generated=true
+shared/overdub/**/*.libraries -text linguist-generated=true

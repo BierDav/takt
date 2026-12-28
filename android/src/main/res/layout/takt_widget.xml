@@ -1,0 +1,11 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/open" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="16dp" android:gravity="center_vertical" android:background="@drawable/surface">
+    <TextView android:id="@+id/time" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="#BFAAFF" android:textStyle="bold" android:textSize="14sp" android:text="@string/app_name"/>
+    <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:maxLines="2" android:ellipsize="end" android:textColor="#FFF9EF" android:textSize="20sp"
+        android:textStyle="bold" android:text="@string/next_step"/>
+    <TextView android:id="@+id/count" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="#FF967C" android:textSize="13sp" android:text="@string/open_day"/>
+</LinearLayout>

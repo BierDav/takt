@@ -1,0 +1,121 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: takt
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: {app: takt}
+  template:
+    metadata:
+      labels: {app: takt}
+      annotations:
+        takt.quickme.at/bundle: "BUNDLE_SHA"
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: lib
+          emptyDir: {sizeLimit: 64Mi}
+        - name: bundle
+          configMap: {name: takt-bundle}
+        - name: tmp
+          emptyDir: {sizeLimit: 16Mi}
+      initContainers:
+        - name: dependencies
+          image: alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              while read -r sha path; do
+                file="/lib-takt/${path##*/}"
+                wget -q -T 25 -O "$file" "https://repo.maven.apache.org/maven2/$path"
+                echo "$sha  $file" | sha256sum -c -
+              done < /bundle/maven.lock
+          volumeMounts:
+            - {name: lib, mountPath: /lib-takt}
+            - {name: bundle, mountPath: /bundle, readOnly: true}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+      containers:
+        - name: takt
+          image: eclipse-temurin:21-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70
+          command: ["java", "-XX:MaxRAMPercentage=55", "-XX:+ExitOnOutOfMemoryError", "-cp", "/bundle/server.jar:/lib-takt/*", "at.quickme.takt.ServerKt"]
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - secretRef: {name: takt-runtime}
+          env:
+            - name: JDBC_URL
+              value: jdbc:postgresql://shared-postgres-rw.databases.svc.cluster.local:5432/takt?sslmode=require&connectTimeout=5&socketTimeout=15&ApplicationName=takt
+          volumeMounts:
+            - {name: lib, mountPath: /lib-takt, readOnly: true}
+            - {name: bundle, mountPath: /bundle, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            timeoutSeconds: 5
+          resources:
+            requests: {cpu: 20m, memory: 96Mi}
+            limits: {memory: 320Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: takt
+spec:
+  selector: {app: takt}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: limits
+spec:
+  buffering:
+    maxRequestBodyBytes: 131072
+    disableResponseBuffer: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: rate
+spec:
+  rateLimit:
+    average: 8
+    burst: 32
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: takt
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.middlewares: takt-rate@kubernetescrd,takt-limits@kubernetescrd
+spec:
+  ingressClassName: edge-traefik
+  rules:
+    - host: takt.quickme.at
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: takt
+                port: {name: http}
