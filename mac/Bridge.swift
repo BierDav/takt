@@ -7,7 +7,7 @@ struct Bridge {
     static func main() async throws {
         switch CommandLine.arguments.last {
         case "widget":
-            let group = "G5K3D2J5Y9.at.quickme.takt"
+            let group = taktAppGroup
             guard let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else {
                 throw CocoaError(.fileNoSuchFile)
             }

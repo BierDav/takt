@@ -34,7 +34,7 @@ class Store(
     private var db = if (journalFile.exists()) json.decodeFromString<Journal>(journalFile.readText()) else Journal()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val syncing = AtomicBoolean()
-    private var status = if (codeFile.exists()) "Verbinde …" else "Lokal gespeichert"
+    private var status = if (taktOrigin.isNotEmpty() && codeFile.exists()) "Verbinde …" else "Lokal gespeichert"
     private var sensors = ""
     private var sleep: Pair<String, Int>? = null
     private var strainUntil = 0L
@@ -64,6 +64,7 @@ class Store(
 
     override fun pairing() = codeFile.takeIf { it.exists() }?.readText()?.trim().orEmpty()
     @Synchronized override fun connect(code: String) {
+        if (taktOrigin.isEmpty()) { status = "Kein Server konfiguriert"; tick(); return }
         val clean = code.trim().lowercase()
         if (!clean.matches(Regex("[0-9a-f]{64}"))) { status = "Kopplungscode ungültig"; tick(); return }
         if (pairing().isNotEmpty() && status != "Kopplungscode ungültig" && pairing() != clean) {
@@ -75,6 +76,7 @@ class Store(
         refresh()
     }
     @Synchronized fun refresh() {
+        if (taktOrigin.isEmpty()) return
         val code = pairing()
         if (code.isBlank() || !syncing.compareAndSet(false, true)) return
         scope.launch {

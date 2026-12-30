@@ -5,7 +5,19 @@ cd "$(dirname "$0")/.."
 app=shared/build/compose/binaries/main/app/Takt.app
 widget="$app/Contents/PlugIns/TaktWidget.appex"
 mkdir -p "$widget/Contents/MacOS"
+team="${APPLE_TEAM_ID:-group}"
+if [[ $team != group && ! $team =~ ^[A-Z0-9]{10}$ ]]; then
+    echo "APPLE_TEAM_ID must be a ten-character Apple team ID" >&2
+    exit 2
+fi
+group="$team.at.quickme.takt"
+config="$(mktemp -d)"
+trap 'rm -rf "$config"' EXIT
+printf 'let taktAppGroup = "%s"\n' "$group" > "$config/Group.swift"
+for file in mac/*.entitlements; do
+    sed "s/@APP_GROUP@/$group/g" "$file" > "$config/${file##*/}"
+done
 cp mac/Widget.plist "$widget/Contents/Info.plist"
-swiftc -parse-as-library -target arm64-apple-macos14.0 -O -application-extension mac/Widget.swift -o "$widget/Contents/MacOS/TaktWidget"
-swiftc -parse-as-library -target arm64-apple-macos14.0 -O mac/Bridge.swift -o "$app/Contents/MacOS/TaktBridge"
-scripts/sign-mac "$app"
+swiftc -parse-as-library -target arm64-apple-macos14.0 -O -application-extension mac/Widget.swift "$config/Group.swift" -o "$widget/Contents/MacOS/TaktWidget"
+swiftc -parse-as-library -target arm64-apple-macos14.0 -O mac/Bridge.swift "$config/Group.swift" -o "$app/Contents/MacOS/TaktBridge"
+scripts/sign-mac "$app" "$config"

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 app=$1
+config=$2
 sign_takt() {
     local identifier="$1" target="$2" rights="$3"
     if [[ -n ${FLEET_SIGNER:-} ]]; then
@@ -9,7 +10,7 @@ sign_takt() {
         codesign -f -s "${SIGN_ID:--}" --identifier "$identifier" --entitlements "$rights" "$target"
     fi
 }
-sign_takt at.quickme.takt.widget "$app/Contents/PlugIns/TaktWidget.appex" mac/widget.entitlements
-sign_takt at.quickme.takt.bridge "$app/Contents/MacOS/TaktBridge" mac/bridge.entitlements
-sign_takt at.quickme.takt "$app" mac/app.entitlements
+sign_takt at.quickme.takt.widget "$app/Contents/PlugIns/TaktWidget.appex" "$config/widget.entitlements"
+sign_takt at.quickme.takt.bridge "$app/Contents/MacOS/TaktBridge" "$config/bridge.entitlements"
+sign_takt at.quickme.takt "$app" "$config/app.entitlements"
 codesign -v --deep --strict "$app"

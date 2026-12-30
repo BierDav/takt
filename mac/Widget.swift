@@ -14,7 +14,7 @@ struct Steps: TimelineProvider {
     }
 
     private func read() -> Step {
-        guard let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "G5K3D2J5Y9.at.quickme.takt"),
+        guard let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: taktAppGroup),
               let data = try? Data(contentsOf: dir.appendingPathComponent("step.json")),
               let lines = try? JSONDecoder().decode([String].self, from: data), lines.count == 4 else { return Step() }
         let fmt = DateFormatter()

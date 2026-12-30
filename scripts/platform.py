@@ -3,12 +3,18 @@ import base64
 import gzip
 import hashlib
 import io
+import os
+import re
 from pathlib import Path
 import runpy
 import secrets
 import sys
 import tarfile
 import textwrap
+
+host = os.environ.get("TAKT_HOST", "")
+if not re.fullmatch(r"[a-z0-9][a-z0-9.-]*[a-z0-9]", host):
+    sys.exit("Set TAKT_HOST to the public DNS hostname")
 
 base = Path(sys.argv[1]).resolve()
 out = base / "manifests/takt"
@@ -91,5 +97,6 @@ configMapGenerator:
 """ + "\n".join(generators) + "\n")
 template = Path("scripts/workloads.yaml").read_text()
 (out / "workloads.yaml").write_text(template.replace("BUNDLE_SHA", digest)
+                                   .replace("TAKT_HOST", host)
                                    .replace("WEB_SHA", hashlib.sha256(bundle).hexdigest())
                                    .replace("WEB_SOURCES", "\n".join(sources)))

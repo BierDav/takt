@@ -11,7 +11,7 @@ spec:
     metadata:
       labels: {app: takt}
       annotations:
-        takt.quickme.at/bundle: "BUNDLE_SHA"
+        takt-bundle: "BUNDLE_SHA"
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
@@ -127,7 +127,7 @@ metadata:
 spec:
   ingressClassName: edge-traefik
   rules:
-    - host: takt.quickme.at
+    - host: TAKT_HOST
       http:
         paths:
           - path: /

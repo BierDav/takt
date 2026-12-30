@@ -10,7 +10,7 @@ import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-internal class Sync(code: String, private val base: String = "https://takt.quickme.at/v1/changes") {
+internal class Sync(code: String, private val base: String = "$taktOrigin/v1/changes") {
     private val key = code.chunked(2).map { it.toInt(16).toByte() }.toByteArray().also { require(it.size == 32) }
     private val auth = MessageDigest.getInstance("SHA-256").digest(key).toHexString()
     private val random = SecureRandom()
